@@ -27,6 +27,7 @@ Below bench marks are run on a github actions runner, Http-native is running on 
 | bun | static | 77,712.10 | 2.57 | 8.19 | 12.15 |
 | bun | dynamic | 69,581.10 | 2.87 | 8.65 | 10.95 |
 | bun | opt | 75,438.17 | 2.65 | 8.41 | 13.38 |
+
 Http-native is running on the NODE javascript runtime.
 | Engine | Scenario | RPS Mean | Latency Mean (ms) | Latency Max (ms) | Throughput (MB/s) |
 | --- | --- | ---: | ---: | ---: | ---: |
