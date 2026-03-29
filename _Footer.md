@@ -1,0 +1,1 @@
+>**Http-native is open to everyone**, but we have strict regulations and licensing fees for large organizations 
