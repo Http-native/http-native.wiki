@@ -1,4 +1,6 @@
-## How Http-native works?
+# Http-native Wiki
+
+A fast, Express-like HTTP framework for JavaScript powered by a Rust native module via [napi-rs](https://napi.rs/).
 
 ```mermaid
 graph LR
@@ -12,30 +14,54 @@ graph LR
   style JS fill:#FAEEDA,stroke:#854F0B,stroke-width:2px,color:#412402
 ```
 
-Http-native doesn't first send the request to JS instead uses a Rust powered Http layer to handle requests. This allows Http-native perform exceptionally with zero to minimum overhead from javascript. We use a binary bridge made with napi-rs to invoke Javascript when required for certain functions yet Http-native is still optimized to try its best to send requests from the in built rust http layer.
+Http-native doesn't first send the request to JS — instead it uses a Rust-powered HTTP layer to handle requests. This allows Http-native to perform exceptionally with zero to minimum overhead from JavaScript. We use a binary bridge made with napi-rs to invoke JavaScript when required, yet Http-native is optimized to serve requests directly from the built-in Rust HTTP layer whenever possible.
 
-### What inspired the project?
-Http-native was born to beat bun.server(), we wanted a minimal http server framework that works on node, deno, bun and all other Javascript frameworks that has the developer friendly verbosity of Express.js
+## Why Http-native?
 
-### Benchmarks 
-Below bench marks are run on a github actions runner, Http-native is running on the BUN javascript runtime.
-| Engine | Scenario | RPS Mean | Latency Mean (ms) | Latency Max (ms) | Throughput (MB/s) |
-| --- | --- | ---: | ---: | ---: | ---: |
-| http-native | static | 154,629.53 | 1.29 | 15.95 | 23.59 |
-| http-native | dynamic | 63,485.49 | 3.15 | 14.94 | 9.75 |
-| http-native | opt | 79,191.75 | 2.52 | 26.13 | 13.75 |
-| bun | static | 77,712.10 | 2.57 | 8.19 | 12.15 |
-| bun | dynamic | 69,581.10 | 2.87 | 8.65 | 10.95 |
-| bun | opt | 75,438.17 | 2.65 | 8.41 | 13.38 |
+- **2x faster than Bun.serve()** on static routes — 154K+ RPS
+- **Express-compatible API** — if you know Express, you know Http-native
+- **Works everywhere** — Node.js, Bun, and Deno
+- **Automatic optimization** — the runtime analyzer promotes hot routes to Rust-served fast paths
+- **Zero config** — `npm install` and go, no build tools needed
 
-Http-native is running on the NODE javascript runtime.
-| Engine | Scenario | RPS Mean | Latency Mean (ms) | Latency Max (ms) | Throughput (MB/s) |
-| --- | --- | ---: | ---: | ---: | ---: |
-| http-native | static | 105,763.46 | 1.89 | 17.83 | 16.13 |
-| http-native | dynamic | 56,292.77 | 3.55 | 25.33 | 8.63 |
-| http-native | opt | 66,043.73 | 3.02 | 18.89 | 11.46 |
-| bun | static | 50,604.95 | 3.95 | 14.53 | 7.91 |
-| bun | dynamic | 46,685.42 | 4.28 | 12.91 | 7.34 |
-| bun | opt | 49,782.86 | 4.01 | 10.74 | 8.83 |
+## Quick Links
 
+| Topic | Description |
+|-------|-------------|
+| [[Installation]] | Install Http-native from npm |
+| [[Quick Start]] | Your first Http-native server in 30 seconds |
+| [[Architecture]] | How the Rust + JS hybrid engine works |
+| [[API Reference]] | Complete `createApp`, `req`, and `res` API docs |
+| [[Routing]] | Route parameters, groups, and matching |
+| [[Middleware]] | Global and path-scoped middleware |
+| [[CORS]] | Cross-Origin Resource Sharing configuration |
+| [[Sessions]] | Rust-backed session management |
+| [[Validation]] | Schema-agnostic request validation |
+| [[Error Handling]] | Global error handlers and custom error classes |
+| [[WebSockets]] | Real-time WebSocket support |
+| [[Configuration]] | Server config, TLS, and tuning |
+| [[Performance & Optimization]] | Benchmarks and optimization guide |
+| [[Hot Reload]] | Development-time auto-restart |
+| [[Contributing]] | How to build and contribute |
 
+## Benchmarks
+
+### Bun Runtime
+| Engine | Scenario | RPS Mean | Latency Mean (ms) | Throughput (MB/s) |
+| --- | --- | ---: | ---: | ---: |
+| **http-native** | static | **154,629** | 1.29 | 23.59 |
+| **http-native** | dynamic | **63,485** | 3.15 | 9.75 |
+| bun.serve | static | 77,712 | 2.57 | 12.15 |
+| bun.serve | dynamic | 69,581 | 2.87 | 10.95 |
+
+### Node.js Runtime
+| Engine | Scenario | RPS Mean | Latency Mean (ms) | Throughput (MB/s) |
+| --- | --- | ---: | ---: | ---: |
+| **http-native** | static | **105,763** | 1.89 | 16.13 |
+| **http-native** | dynamic | **56,292** | 3.55 | 8.63 |
+| bun.serve | static | 50,604 | 3.95 | 7.91 |
+| bun.serve | dynamic | 46,685 | 4.28 | 7.34 |
+
+## What Inspired the Project?
+
+Http-native was born to beat `bun.serve()`. We wanted a minimal HTTP server framework that works on Node, Deno, Bun, and all other JavaScript runtimes — with the developer-friendly verbosity of Express.js.
