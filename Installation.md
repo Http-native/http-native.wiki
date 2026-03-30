@@ -4,6 +4,10 @@
 npm install @http-native/core
 ```
 ```bash
+# pnpm
+pnpm add @http-native/core
+```
+```bash
 # bun
 bun install @http-native/core
 ```
