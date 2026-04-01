@@ -1,20 +1,48 @@
-## Installing Http-native
-```bash
-# npm
+# Installation
+
+Install the package with your package manager of choice:
+
+```sh
+bun add @http-native/core
+```
+
+```sh
 npm install @http-native/core
 ```
-```bash
-# pnpm
+
+```sh
 pnpm add @http-native/core
 ```
-```bash
-# bun
-bun install @http-native/core
+
+## Runtime Support
+
+- Bun
+- Node.js 18+
+
+The package downloads a prebuilt native `.node` binary during install for the current OS and architecture.
+
+## Repairing The Native Binary
+
+If install was interrupted, or you need to force a re-download:
+
+```sh
+http-native setup --force
 ```
 
-> **Requires** Node.js ≥ 18 or Bun ≥ 1.0 — the Rust layer ships as a prebuilt native binary, so no build tools needed.
+From Bun, the same command can be invoked with:
 
-> **Can't find a binary for your operating system?** <br/>
-> Create an issue on this github repo. [Create an issue](https://github.com/Http-native/http-native/issues)
+```sh
+bunx http-native setup --force
+```
 
-Http-native uses the monoio async stack by bytedance, if Monoio isn't support on your platform http-native will not run.
+## If Install Fails
+
+The most common failure is a missing release asset for the exact package version you installed. When that happens, the installer will fail during `postinstall` or `http-native setup`.
+
+Check:
+
+- the installed package version
+- the matching GitHub release tag
+- that the release contains the platform asset for your OS/arch
+
+Repository: [Http-native/http-native](https://github.com/Http-native/http-native)

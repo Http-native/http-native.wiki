@@ -1,79 +1,94 @@
 # Performance & Optimization
 
-Http-native is designed for maximum throughput. Several optimization layers work together to minimize overhead.
+This page describes the optimization paths that exist in the current codebase. It does not hardcode benchmark numbers, because those change with runtime, platform, version, and workload.
 
-## Benchmark Results
+## Static Fast Path
 
-### Bun Runtime
-| Engine | Scenario | RPS Mean | Latency Mean (ms) | Throughput (MB/s) |
-| --- | --- | ---: | ---: | ---: |
-| **http-native** | static | **154,629** | 1.29 | 23.59 |
-| **http-native** | dynamic | **63,485** | 3.15 | 9.75 |
-| **http-native** | opt | **79,191** | 2.52 | 13.75 |
-| bun.serve | static | 77,712 | 2.57 | 12.15 |
-| bun.serve | dynamic | 69,581 | 2.87 | 10.95 |
-
-### Node.js Runtime
-| Engine | Scenario | RPS Mean | Latency Mean (ms) | Throughput (MB/s) |
-| --- | --- | ---: | ---: | ---: |
-| **http-native** | static | **105,763** | 1.89 | 16.13 |
-| **http-native** | dynamic | **56,292** | 3.55 | 8.63 |
-| **http-native** | opt | **66,043** | 3.02 | 11.46 |
-| bun.serve | static | 50,604 | 3.95 | 7.91 |
-| bun.serve | dynamic | 46,685 | 4.28 | 7.34 |
-
-## Optimization Tiers
-
-### 1. Static Fast Path
-Routes returning deterministic responses are auto-detected. After enough hits, the response is cached in Rust and served without invoking JavaScript.
+`app.static()` is the most explicit exact-route fast path:
 
 ```ts
-// Auto-promoted to static fast path
-app.get("/health", async (req, res) => {
-  res.json({ status: "ok" });
-});
+app.static("/about", "<html><body>About</body></html>");
 ```
 
-### 2. Native Response Cache (`res.ncache`)
-Explicitly cache responses in the Rust layer:
+These routes are compiled into the manifest and can be served directly by the native router.
+
+## Native Response Cache
+
+`res.ncache()` stores a JSON response in the native cache:
 
 ```ts
 app.get("/config", async (req, res) => {
   const config = await loadConfig();
-  res.ncache(config, 60000); // cache for 60 seconds
+  res.ncache(config, 60, { maxEntries: 256 });
 });
 ```
 
-### 3. Binary Bridge Protocol
-JS-Rust communication uses a custom binary protocol instead of JSON, reducing encoding overhead.
+Notes:
 
-### 4. Request Access Analysis
-The analyzer inspects which `req` fields your handler uses. If a handler only reads `req.query`, the bridge skips serializing headers and body.
+- `ttl` is in seconds
+- the cache is route-scoped in native code
+- cached responses bypass the normal JS dispatch path
 
-### 5. Router Optimization
-- **Static routes** — O(1) hash map lookup
-- **Parameterized routes** — O(M) radix tree (M = segment count)
+## Runtime Optimizer
 
-### 6. Rust-Level Optimizations
-- Thread-local buffer pools
-- Keep-alive connection reuse
-- Zero-copy via NAPI-rs
-- io_uring / kqueue async I/O (monoio)
+Server handles expose optimizer state:
 
-## Running Benchmarks
+```ts
+const server = await app.listen().port(3000);
 
-```bash
-bun run bench:http-native:static
-bun run bench:http-native:dynamic
-bun run bench:http-native:opt
-bun run bench:bun:static
-bun run bench:bun:dynamic
+console.log(server.optimizations.summary());
+console.log(server.optimizations.snapshot());
 ```
 
-## Optimization Tips
+Route snapshots include fields like:
 
-1. **Use `res.ncache()`** for cacheable responses
-2. **Prefer `res.json()`** over `res.send(JSON.stringify())`
-3. **Minimize middleware** — use path-scoped middleware to avoid unnecessary work
-4. **Use route groups** — helps the analyzer understand your structure
-5. **Avoid reading unused request data** — the analyzer skips unused fields
+- `staticFastPath`
+- `binaryBridge`
+- `bridgeObserved`
+- `cacheCandidate`
+- `dispatchKind`
+- timing metrics when enabled
+
+## Request Access Analysis
+
+The runtime analyzes handler access so the bridge can avoid collecting more request data than a route needs.
+
+## Router Shape
+
+- exact static routes are handled as direct lookups
+- param routes compile with param metadata and segment matching
+
+## Dev Diagnostics
+
+You can enable optimizer/log output through `createApp({ dev: { logger: true } })`.
+
+When enabled, the runtime can emit route optimization summaries and optional route comments.
+
+## Benchmarks
+
+Benchmark harness files live under `.github/bench/`.
+
+Manual runner:
+
+```sh
+bun .github/bench/run.js http-native static 3001 bun
+```
+
+CI runner:
+
+```sh
+bun .github/bench/ci.js --engines=http-native,bun,express --scenarios=static,dynamic,opt
+```
+
+Current benchmark coverage includes:
+
+- `http-native`
+- `bun`
+- `express`
+
+## Practical Guidance
+
+- Use `app.static()` for pre-rendered exact HTML routes.
+- Use `res.ncache()` for deterministic JSON that should stay in the native cache.
+- Keep middleware scoped when possible.
+- Avoid reading body or headers in handlers that do not need them.

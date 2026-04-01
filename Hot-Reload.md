@@ -1,49 +1,86 @@
 # Hot Reload
 
-Http-native includes a built-in hot-reload system for development.
+The current dev reload story is built around three entry points:
 
-## Usage
+- `app.reload(...)`
+- `http-native dev <entry>`
+- `createDevServer(...)`
 
-### Via CLI
-```bash
-bunx http-native dev
+For older code, `listen().hot()` and `@http-native/core/hot` still exist as compatibility paths.
+
+## CLI
+
+```sh
+http-native dev ./server.ts --port 3000
 ```
 
-### Via Middleware
+Options:
+
+- `--host`
+- `--port`
+- `--watch path` (repeatable)
+- `--debounce ms`
+- `--no-clear`
+
+## App-Level Reload Config
+
 ```ts
 import { createApp } from "@http-native/core";
+
+const app = createApp().reload({
+  files: ["src", "routes", "rsrc/src"],
+  debounceMs: 80,
+  clear: true,
+});
+
+app.get("/", (req, res) => {
+  res.json({ ok: true });
+});
+
+await app.listen().port(3000).hot();
+```
+
+`app.reload()` stores the watch and reload settings on the app. `.listen().hot()` turns on the runtime reload path for self-starting apps.
+
+## Programmatic Dev Server
+
+```ts
+import { createDevServer } from "@http-native/core/dev";
+
+const dev = await createDevServer({
+  entry: "./server.ts",
+  port: 3000,
+  watch: ["src", "routes"],
+  debounceMs: 80,
+  clear: true,
+});
+
+console.log(dev.url);
+console.log(dev.status());
+```
+
+`DevServerHandle` exposes:
+
+- `host`
+- `port`
+- `url`
+- `status()`
+- `reload(reason?)`
+- `close()`
+
+## Compatibility Wrapper
+
+```ts
 import { hot } from "@http-native/core/hot";
 
-const app = createApp();
-
-if (process.env.NODE_ENV !== "production") {
-  app.use(hot());
-}
-
-// ... routes ...
-await app.listen({ port: 8190 });
+await hot("./server.ts", {
+  port: 3000,
+});
 ```
 
-### Via npm Script
-```json
-{
-  "scripts": {
-    "dev": "bun run --hot server.js"
-  }
-}
-```
+## Runtime Notes
 
-## How It Works
-
-1. The file watcher detects changes in your project
-2. The current server is gracefully shut down
-3. Module cache is invalidated for changed files
-4. The server restarts with fresh code
-
-This happens in milliseconds for near-instant feedback.
-
-## Notes
-
-- Hot reload is for **development only**
-- The Rust native module is not recompiled (only JavaScript is reloaded)
-- In-memory state (sessions, caches) is cleared on reload
+- Reload keeps the active JS runtime. Bun stays on Bun. Node stays on Node.
+- `app.reload()` accepts `watch` or `files`.
+- No hardcoded extension allowlist is required from the public API. You decide the watch roots.
+- `close()` is intended to stop the watcher and close the dev server immediately.

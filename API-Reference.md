@@ -1,264 +1,246 @@
 # API Reference
 
-Complete reference for the `@http-native/core` API.
+This page covers the public API currently exported by `@http-native/core`.
 
----
-
-## `createApp()`
-
-Creates a new Http-native application instance.
+## `createApp(config?)`
 
 ```ts
 import { createApp } from "@http-native/core";
-const app = createApp();
-```
 
----
+const app = createApp({
+  server: {
+    host: "127.0.0.1",
+    port: 3000,
+    backlog: 2048,
+    maxHeaderBytes: 16 * 1024,
+  },
+  tls: null,
+  dev: {
+    logger: true,
+    hotReload: false,
+    hotReloadPaths: ["src"],
+    hotReloadDebounceMs: 120,
+    devComments: true,
+    timing: false,
+    cache: false,
+  },
+});
+```
 
 ## Application
 
-### `app.listen(options)`
-
-Starts the HTTP server. Returns a promise that resolves to a `ServerHandle`.
+### Route registration
 
 ```ts
-const server = await app.listen({
-  port: 8190,          // required
-  host: "127.0.0.1",   // optional, default: "127.0.0.1"
-});
+app.get(path, handler);
+app.post(path, handler);
+app.put(path, handler);
+app.delete(path, handler);
+app.patch(path, handler);
+app.options(path, handler);
+app.all(path, handler);
 ```
-
-**Options:**
-
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `port` | `number` | — | Port to listen on (required) |
-| `host` | `string` | `"127.0.0.1"` | Hostname to bind to |
-
-### Route Methods
-
-Register route handlers for HTTP methods:
-
-```ts
-app.get(path, handler)
-app.post(path, handler)
-app.put(path, handler)
-app.delete(path, handler)
-app.patch(path, handler)
-app.options(path, handler)
-app.head(path, handler)
-app.all(path, handler)     // matches any HTTP method
-```
-
-**Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `path` | `string` | URL path pattern (e.g. `"/users"`, `"/users/:id"`) |
-| `handler` | `(req, res) => void \| Promise<void>` | Route handler function |
 
 ### `app.use(middleware)` / `app.use(path, middleware)`
 
-Register middleware globally or scoped to a path prefix.
+Register global or path-scoped middleware.
 
 ```ts
-// Global — runs on every request
 app.use(async (req, res, next) => {
-  console.log(`${req.method} ${req.path}`);
-  next();
+  await next();
 });
 
-// Path-scoped — only runs when path starts with "/api"
 app.use("/api", async (req, res, next) => {
-  // auth check
-  next();
+  await next();
 });
 ```
 
 ### `app.group(prefix, callback)`
 
-Group routes under a common path prefix.
-
 ```ts
-app.group("/api/v1", (group) => {
-  group.get("/users", handler);     // GET /api/v1/users
-  group.post("/users", handler);    // POST /api/v1/users
-  group.get("/users/:id", handler); // GET /api/v1/users/:id
+app.group("/api", (api) => {
+  api.get("/users", listUsers);
 });
 ```
 
 ### `app.error(handler)` / `app.onError(handler)`
 
-Register a global error handler.
-
 ```ts
-app.error(async (err, req, res) => {
-  console.error(err);
-  res.status(500).json({ error: "Internal server error" });
+app.error(async (error, req, res) => {
+  res.status(500).json({ error: error.message });
 });
 ```
 
----
+### `app.static(path, html, options?)`
 
-## Request (`req`)
+Registers an exact `GET` HTML route that can be served from the native static fast path.
 
-The request object provides access to all incoming request data.
+```ts
+app.static("/about", "<html><body>About</body></html>");
+```
+
+Options:
+
+- `status?: number`
+- `headers?: Record<string, string>`
+- `objects?: Record<string, unknown> | null`
+
+If `objects` is provided, the response gets a trailing script that assigns `window.hnSSR.objects`.
+
+### `app.reload(options?)`
+
+Configures app-level dev reload behavior.
+
+```ts
+app.reload({
+  files: ["src", "routes"],
+  debounceMs: 80,
+  clear: true,
+});
+```
+
+Options:
+
+- `watch?: string[]`
+- `files?: string[]`
+- `debounceMs?: number`
+- `clear?: boolean`
+
+### `app.listen(options?)`
+
+Starts the server and returns a chainable `ListenHandle`.
+
+```ts
+const server = await app.listen({ port: 3000 });
+```
+
+Listen options:
+
+- `host?: string`
+- `port?: number`
+- `backlog?: number`
+- `serverConfig?: HttpServerConfig`
+
+### `ListenHandle`
+
+```ts
+const server = await app.listen().port(3000).tls({
+  cert: "./cert.pem",
+  key: "./key.pem",
+});
+```
+
+Methods:
+
+- `.port(number)`
+- `.tls({ cert, key, ca?, passphrase? })`
+- `.hot(true | false | { paths?, hotReloadPaths?, debounceMs?, hotReloadDebounceMs? })`
+
+`listen().opt()` is removed. Runtime options belong in `createApp({ dev: ... })`.
+
+## Request
 
 ### Properties
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `req.method` | `string` | HTTP method (`"GET"`, `"POST"`, etc.) |
-| `req.path` | `string` | Request path (e.g. `"/users/42"`) |
-| `req.url` | `string` | Full request URL including query string |
-| `req.query` | `object` | Parsed query parameters |
-| `req.params` | `object` | Named route parameters |
-| `req.headers` | `object` | Request headers (lowercase keys) |
-| `req.body` | `Buffer` | Raw request body |
+- `req.method: string`
+- `req.path: string`
+- `req.url: string`
+- `req.params: Record<string, string>`
+- `req.query: Record<string, string | string[]>`
+- `req.headers: Record<string, string>`
+- `req.body: Buffer | null`
+- `req.session`
+- `req.sessionId?: string`
 
 ### Methods
 
-#### `req.header(name)`
-Get a request header value (case-insensitive).
-
 ```ts
-const token = req.header("Authorization");
+req.header(name);
+req.json();
+req.text();
+req.arrayBuffer();
 ```
 
-#### `req.json()`
-Parse the request body as JSON.
+`req.body` is raw bytes. Use `req.json()` when you expect JSON.
+
+## Response
+
+### Core methods
 
 ```ts
-const data = req.json();
+res.status(code);
+res.set(name, value);
+res.header(name, value);
+res.get(name);
+res.type(value);
+res.send(data);
+res.json(data);
+res.html(html, options?);
+res.sendStatus(code);
 ```
 
-#### `req.text()`
-Get the request body as a UTF-8 string.
+### `res.html(html, options?)`
 
 ```ts
-const text = req.text();
+res.html("<html><body><h1>Hello</h1></body></html>", {
+  objects: { user: { id: 1 } },
+});
 ```
 
-#### `req.arrayBuffer()`
-Get the request body as an ArrayBuffer.
+Options:
+
+- `status?: number`
+- `headers?: Record<string, string>`
+- `objects?: Record<string, unknown> | null`
+
+### `res.ncache(data, ttl, options?)`
+
+Caches a JSON response in the native layer.
 
 ```ts
-const buffer = req.arrayBuffer();
+res.ncache({ ok: true }, 60, { maxEntries: 256 });
 ```
 
----
-
-## Response (`res`)
-
-The response object is used to build and send HTTP responses. Most methods are chainable.
-
-### `res.status(code)`
-Set the HTTP status code. Returns `res` for chaining.
-
-```ts
-res.status(201).json({ created: true });
-```
-
-### `res.send(body)`
-Send a response. Accepts a string, Buffer, or object.
-
-```ts
-res.send("Hello world");
-res.send(Buffer.from("binary data"));
-```
-
-### `res.json(data)`
-Send a JSON response with `Content-Type: application/json`.
-
-```ts
-res.json({ id: 1, name: "Kushi" });
-```
-
-### `res.sendStatus(code)`
-Set the status code and send the status text as the body.
-
-```ts
-res.sendStatus(404); // sends "Not Found"
-```
-
-### `res.redirect(url)`
-Redirect the client to another URL (302 by default).
-
-```ts
-res.redirect("/new-location");
-```
-
-### `res.set(name, value)`
-Set a response header.
-
-```ts
-res.set("X-Request-Id", "abc123");
-```
-
-### `res.get(name)`
-Get a previously set response header value.
-
-```ts
-const contentType = res.get("Content-Type");
-```
-
-### `res.type(contentType)`
-Set the `Content-Type` header.
-
-```ts
-res.type("text/html");
-```
-
-### `res.ncache(data, ttl?, options?)`
-Cache the response in Rust's native layer for ultra-fast subsequent responses. Cached responses bypass JavaScript entirely.
-
-```ts
-// Cache JSON response
-res.ncache({ users: [...] });
-
-// Cache with TTL (milliseconds)
-res.ncache({ data: "cached" }, 60000);
-```
+- `ttl` is in seconds
+- `options.maxEntries` defaults to `256`
 
 ### `res.locals`
-An object for passing data between middleware functions.
 
-```ts
-// In middleware
-app.use((req, res, next) => {
-  res.locals.requestId = crypto.randomUUID();
-  next();
-});
-
-// In handler
-app.get("/", (req, res) => {
-  console.log(res.locals.requestId);
-});
-```
-
----
+Mutable per-request storage shared across middleware and handlers.
 
 ## ServerHandle
 
-Returned by `app.listen()`.
+Returned by awaiting `app.listen(...)`.
+
+Properties:
+
+- `host`
+- `port`
+- `url`
+- `tls`
+- `optimizations`
+
+Methods:
+
+- `close()`
+
+Optimization helpers:
 
 ```ts
-const server = await app.listen({ port: 8190 });
+server.optimizations.snapshot();
+server.optimizations.summary();
 ```
 
----
+## Dev Runtime
 
-## Type Definitions
-
-Full TypeScript definitions are available in `src/index.d.ts`:
+Programmatic dev control lives under `@http-native/core/dev`:
 
 ```ts
-import type {
-  App,
-  Request,
-  Response,
-  Middleware,
-  RouteHandler,
-  ServerHandle,
-} from "@http-native/core";
+import { createDevServer } from "@http-native/core/dev";
+```
+
+Compatibility wrapper:
+
+```ts
+import { hot } from "@http-native/core/hot";
 ```

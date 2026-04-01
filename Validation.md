@@ -1,8 +1,16 @@
-# Validation Middleware
+# Validation
 
-Http-native includes a schema-agnostic validation middleware that works with any validation library (Zod, TypeBox, Yup, Joi, etc.).
+`@http-native/core/validate` is schema-agnostic middleware for request validation.
 
-## Basic Usage with Zod
+Supported schema styles in the current implementation:
+
+- `.safeParse()`
+- `.parse()`
+- `.validate()`
+
+That covers common Zod, TypeBox, and Joi flows.
+
+## Basic Example
 
 ```ts
 import { createApp } from "@http-native/core";
@@ -14,69 +22,56 @@ const app = createApp();
 const createUserSchema = z.object({
   name: z.string().min(1),
   email: z.string().email(),
-  age: z.number().int().min(0).optional(),
 });
 
-app.post("/users", validate({ body: createUserSchema }), async (req, res) => {
-  res.status(201).json(req.body);
+app.post("/users", validate({ body: createUserSchema }), (req, res) => {
+  res.status(201).json(req.validatedBody);
 });
 ```
 
-## Validation Targets
+## Validated Fields
 
-You can validate different parts of the request:
+The middleware writes parsed values onto the request:
 
-```ts
-validate({
-  body: bodySchema,     // validate req.body
-  query: querySchema,   // validate req.query
-  params: paramsSchema, // validate req.params
-})
-```
+- `req.validatedParams`
+- `req.validatedQuery`
+- `req.validatedBody`
 
-### Validate Query Parameters
+## Query Example
 
 ```ts
 const searchSchema = z.object({
   q: z.string().min(1),
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-app.get("/search", validate({ query: searchSchema }), async (req, res) => {
-  const { q, page, limit } = req.query;
-  res.json({ query: q, page, limit });
+app.get("/search", validate({ query: searchSchema }), (req, res) => {
+  res.json(req.validatedQuery);
 });
 ```
 
-### Validate Route Parameters
+## Params Example
 
 ```ts
-const paramSchema = z.object({
+const paramsSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
-app.get("/users/:id", validate({ params: paramSchema }), async (req, res) => {
-  res.json({ userId: req.params.id });
+app.get("/users/:id", validate({ params: paramsSchema }), (req, res) => {
+  res.json(req.validatedParams);
 });
 ```
 
-## Error Responses
+## Failure Shape
 
-When validation fails, the middleware responds with a `400` status:
+Validation failures return `400` JSON responses. The current middleware uses:
 
 ```json
 {
-  "error": "Validation failed",
-  "details": [
-    {
-      "path": ["email"],
-      "message": "Invalid email"
-    }
-  ]
+  "error": "Validation Error",
+  "field": "body",
+  "details": []
 }
 ```
 
-## Using Other Libraries
-
-The `validate` middleware works with any library that implements `.parse()` or `.validateSync()` — including TypeBox, Yup, and Joi.
+Depending on schema library, `details` can be a string or an array of `{ path, message }` objects.

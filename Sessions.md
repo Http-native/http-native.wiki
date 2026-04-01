@@ -1,8 +1,6 @@
-# Session Middleware
+# Sessions
 
-Http-native provides a Rust-backed in-memory session store with HMAC-signed cookies.
-
-## Basic Usage
+Session middleware is exported from `@http-native/core/session`.
 
 ```ts
 import { createApp } from "@http-native/core";
@@ -13,58 +11,76 @@ const app = createApp();
 app.use(session({
   secret: "your-secret-key",
 }));
-
-app.get("/", async (req, res) => {
-  const views = req.session.views || 0;
-  req.session.views = views + 1;
-  res.json({ views: req.session.views });
-});
 ```
 
-## Configuration Options
+## Request API
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `secret` | `string` | — | **Required.** Key used for HMAC cookie signing |
-| `name` | `string` | `"sid"` | Name of the session cookie |
-| `maxAge` | `number` | `86400000` | Cookie lifetime in milliseconds |
-| `httpOnly` | `boolean` | `true` | Prevent client-side JavaScript access |
-| `secure` | `boolean` | `false` | Only send cookie over HTTPS |
-| `sameSite` | `string` | `"lax"` | SameSite cookie attribute |
+When session middleware is installed, the request gets:
 
-## How It Works
+- `req.sessionId`
+- `req.session.get(key)`
+- `req.session.set(key, value)`
+- `req.session.delete(key)`
+- `req.session.has(key)`
+- `req.session.destroy()`
+- `req.session.isDestroyed`
 
-1. On each request, the middleware reads the session cookie
-2. The cookie value is verified using HMAC to prevent tampering
-3. Session data is loaded from the Rust-backed in-memory store (sharded RwLock for thread safety)
-4. After the handler runs, modified session data is written back to the store
-5. A signed cookie is set on the response
-
-## Example: Login Flow
+## Example
 
 ```ts
-app.post("/login", async (req, res) => {
-  const { username, password } = req.body;
-  const user = await authenticate(username, password);
-  if (!user) return res.status(401).json({ error: "Invalid credentials" });
-
-  req.session.userId = user.id;
-  req.session.loggedIn = true;
-  res.json({ message: "Logged in" });
-});
-
-app.get("/profile", async (req, res) => {
-  if (!req.session.loggedIn) {
-    return res.status(401).json({ error: "Not logged in" });
-  }
-  const user = await getUser(req.session.userId);
-  res.json(user);
-});
-
-app.post("/logout", async (req, res) => {
-  req.session = {};
-  res.json({ message: "Logged out" });
+app.get("/", (req, res) => {
+  const views = Number(req.session.get("views") ?? 0) + 1;
+  req.session.set("views", views);
+  res.json({ views });
 });
 ```
 
-> **Note:** The default store is in-memory and will be cleared when the server restarts. For production, consider implementing a persistent store (e.g., Redis).
+## Login Flow
+
+```ts
+app.post("/login", (req, res) => {
+  const body = req.json() ?? {};
+
+  if (body.username !== "demo" || body.password !== "demo") {
+    return res.status(401).json({ error: "Invalid credentials" });
+  }
+
+  req.session.set("userId", 1);
+  req.session.set("loggedIn", true);
+  res.json({ ok: true });
+});
+
+app.get("/profile", (req, res) => {
+  if (!req.session.get("loggedIn")) {
+    return res.status(401).json({ error: "Not logged in" });
+  }
+
+  res.json({ userId: req.session.get("userId") });
+});
+
+app.post("/logout", (req, res) => {
+  req.session.destroy();
+  res.json({ ok: true });
+});
+```
+
+## Options
+
+- `secret: string` required
+- `maxAge?: number` session TTL in seconds
+- `cookieName?: string` default `"sid"`
+- `httpOnly?: boolean`
+- `secure?: boolean`
+- `sameSite?: "strict" | "lax" | "none"`
+- `path?: string`
+- `store?: MemoryStore | RedisStore | compatible custom store`
+
+## Stores
+
+The session module exports:
+
+- `session`
+- `MemoryStore`
+- `RedisStore`
+
+The default store is `MemoryStore`. It is in-memory and will be cleared when the process exits.
